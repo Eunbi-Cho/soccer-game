@@ -111,32 +111,126 @@
             margin: 0 2px;
             box-shadow: 0 1px 0 #000;
         }
+
+        /* ===== Menu Screen ===== */
+        #menu-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        #menu-overlay h1 {
+            font-size: 52px;
+            margin-bottom: 10px;
+            color: #fff;
+            text-shadow: 0 0 20px rgba(52, 152, 219, 0.8), 0 0 40px rgba(231, 76, 60, 0.8);
+        }
+
+        #menu-overlay .subtitle {
+            font-size: 18px;
+            color: #aaa;
+            margin-bottom: 40px;
+        }
+
+        .menu-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            align-items: center;
+        }
+
+        .menu-btn {
+            padding: 16px 60px;
+            font-size: 20px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.15s;
+            min-width: 300px;
+            text-align: center;
+            color: #fff;
+            background: linear-gradient(135deg, #e74c3c, #c0392b);
+            box-shadow: 0 4px 15px rgba(231, 76, 60, 0.4);
+        }
+
+        .menu-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 6px 25px rgba(231, 76, 60, 0.6);
+        }
+
+        .menu-btn.blue {
+            background: linear-gradient(135deg, #3498db, #2980b9);
+            box-shadow: 0 4px 15px rgba(52, 152, 219, 0.4);
+        }
+
+        .menu-btn.blue:hover {
+            box-shadow: 0 6px 25px rgba(52, 152, 219, 0.6);
+        }
+
+        .menu-mode-label {
+            display: none;
+        }
+
+        .menu-mode-desc {
+            display: none;
+        }
+
+        /* ===== Game UI (hidden on menu) ===== */
+        #game-container {
+            display: none;
+        }
+
+        #game-container.active {
+            display: block;
+        }
+
+        #game-wrapper {
+            position: relative;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.2);
+            border: 4px solid #fff;
+            border-radius: 4px;
+        }
     </style>
 </head>
 <body>
 
-    <h1>2 Player Soccer</h1>
-    
-    <div id="game-wrapper">
-        <div class="score-board">
-            <div class="team-score">
-                <span class="team-dot" style="background:#e74c3c"></span>
-                <!-- ✅ 수정: 문자열 연결 (+) 을 사용하여 변수명 표시 버그 방지 -->
-                <span id="score-p1">Red: 0</span>
-            </div>
-            <div id="goal-message">GOAL!</div>
-            <div class="team-score">
-                <!-- ✅ 수정: 문자열 연결 (+) 을 사용하여 변수명 표시 버그 방지 -->
-                <span id="score-p2">Blue: 0</span>
-                <span class="team-dot" style="background:#3498db"></span>
-            </div>
+    <!-- ===== MENU SCREEN ===== -->
+    <div id="menu-overlay">
+        <h1>⚽ Soccer Game</h1>
+        <p class="subtitle">Select a game mode</p>
+        <div class="menu-buttons">
+            <button class="menu-btn blue" onclick="startGame('pvp')">2 Player Game</button>
+            <button class="menu-btn" onclick="startGame('ai')">1 Player Game (vs AI)</button>
         </div>
-        <canvas id="gameCanvas" width="800" height="500"></canvas>
     </div>
 
-    <div class="controls-info">
-        <strong>Red Team:</strong> <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move &nbsp;|&nbsp; <span class="key">Space</span> Kick<br>
-        <strong>Blue Team:</strong> <span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span> Move &nbsp;|&nbsp; <span class="key">Enter</span> Kick
+    <!-- ===== GAME SCREEN ===== -->
+    <div id="game-container">
+        <div id="game-wrapper">
+            <div class="score-board">
+                <div class="team-score">
+                    <span class="team-dot" style="background:#e74c3c"></span>
+                    <span id="score-p1">Red: 0</span>
+                </div>
+                <div id="goal-message">GOAL!</div>
+                <div class="team-score">
+                    <span id="score-p2">Blue: 0</span>
+                    <span class="team-dot" style="background:#3498db"></span>
+                </div>
+            </div>
+            <canvas id="gameCanvas" width="800" height="500"></canvas>
+        </div>
+
+        <div class="controls-info" id="controls-info"></div>
     </div>
 
 <script>
@@ -145,6 +239,12 @@
     const scoreP1El = document.getElementById('score-p1');
     const scoreP2El = document.getElementById('score-p2');
     const goalMsgEl = document.getElementById('goal-message');
+    const menuOverlay = document.getElementById('menu-overlay');
+    const gameContainer = document.getElementById('game-container');
+    const controlsInfo = document.getElementById('controls-info');
+
+    // --- Game Mode ---
+    let gameMode = 'pvp'; // 'pvp' or 'ai'
 
     // --- Configuration ---
     const CONFIG = {
@@ -153,17 +253,19 @@
         playerWidth: 40,
         playerHeight: 40,
         playerSpeed: 5,
+        aiSpeed: 3.8,           // AI is slightly slower for fairness
         ballRadius: 10,
         ballBaseSpeed: 6,
-        maxBallSpeed: 18,       // Max speed limit
-        friction: 0.99,         // Air resistance
-        wallBounceLoss: 0.8,    // ✅ 벽 충돌 시 20% 속도 감소 (0.8 배)
-        playerBounceGain: 2.5,  // ✅ 플레이어 충돌 시 속도 증가 배율
+        maxBallSpeed: 18,
+        friction: 0.99,
+        wallBounceLoss: 0.8,
+        playerBounceGain: 2.5,
         goalWidth: 50,
         goalHeight: 100,
-        goalScoreLine: 10,      // ✅ 골대 안쪽 깊이 (이 선을 넘어야 득점 인정)
+        goalScoreLine: 10,
         kickCooldown: 20,
-        resetDelay: 120
+        resetDelay: 120,
+        aiReactionArea: 150     // AI starts reacting when ball is this close
     };
 
     // --- Game State ---
@@ -172,6 +274,37 @@
     let isResetting = false;
     let resetTimer = 0;
     const keys = {};
+
+    // --- Start Game ---
+    function startGame(mode) {
+        gameMode = mode;
+        menuOverlay.style.display = 'none';
+        gameContainer.classList.add('active');
+
+        // Update controls info
+        if (mode === 'ai') {
+            controlsInfo.innerHTML = `
+                <strong>🧑 You (Blue):</strong> <span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span> Move &nbsp;|&nbsp; <span class="key">Enter</span> Kick<br>
+                <strong>🤖 AI (Red):</strong> Auto-play
+            `;
+        } else {
+            controlsInfo.innerHTML = `
+                <strong>Red Team:</strong> <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> Move &nbsp;|&nbsp; <span class="key">Space</span> Kick<br>
+                <strong>Blue Team:</strong> <span class="key">↑</span><span class="key">←</span><span class="key">↓</span><span class="key">→</span> Move &nbsp;|&nbsp; <span class="key">Enter</span> Kick
+            `;
+        }
+
+        // Re-initialize players with correct AI mode
+        initPlayers();
+
+        // Reset scores
+        scoreP1 = 0;
+        scoreP2 = 0;
+        scoreP1El.innerText = "Red: 0";
+        scoreP2El.innerText = "Blue: 0";
+        ball.reset();
+        isResetting = false;
+    }
     
     // Effects State
     let particles = [];
@@ -264,7 +397,7 @@
     // --- Classes ---
 
     class Player {
-        constructor(x, y, color, isP1) {
+        constructor(x, y, color, isP1, controlledByAI = false) {
             this.startX = x;
             this.startY = y;
             this.x = x;
@@ -273,10 +406,13 @@
             this.height = CONFIG.playerHeight;
             this.color = color;
             this.isP1 = isP1;
+            this.controlledByAI = controlledByAI;
             this.vx = 0;
             this.vy = 0;
             this.kickCooldown = 0;
             this.flashTimer = 0;
+            this.aiTargetX = x;
+            this.aiTargetY = y;
         }
 
         reset() {
@@ -291,7 +427,12 @@
         update() {
             if (isResetting) return;
 
-            if (this.isP1) {
+            // --- AI Control ---
+            if (this.controlledByAI) {
+                this.updateAI();
+            }
+            // --- Human Control ---
+            else if (this.isP1) {
                 if (keys['KeyW']) this.vy = -CONFIG.playerSpeed;
                 else if (keys['KeyS']) this.vy = CONFIG.playerSpeed;
                 else this.vy = 0;
@@ -320,6 +461,76 @@
 
             if (this.kickCooldown > 0) this.kickCooldown--;
             if (this.flashTimer > 0) this.flashTimer--;
+        }
+
+        // --- AI Logic ---
+        updateAI() {
+            const ballCenterX = ball.x;
+            const ballCenterY = ball.y;
+            const playerCenterX = this.x + this.width / 2;
+            const playerCenterY = this.y + this.height / 2;
+
+            // AI is always Red team (P1) - controls the RED player
+            // AI actively chases the ball across the ENTIRE field to attack
+            const distToBall = Math.sqrt(
+                Math.pow(ballCenterX - playerCenterX, 2) +
+                Math.pow(ballCenterY - playerCenterY, 2)
+            );
+
+            let targetX, targetY;
+
+            // Always chase the ball - full field access!
+            if (distToBall < CONFIG.aiReactionArea * 1.5) {
+                // Ball is within reaction range - go straight for it
+                targetX = ballCenterX - this.width / 2;
+                targetY = ballCenterY - this.height / 2;
+            } else {
+                // Ball is far - move towards it to intercept
+                // Predict where ball will be
+                const predictX = ballCenterX + ball.vx * 10;
+                const predictY = ballCenterY + ball.vy * 10;
+                targetX = predictX - this.width / 2;
+                targetY = predictY - this.height / 2;
+            }
+
+            // Clamp target position (full field!)
+            targetX = Math.max(0, Math.min(CONFIG.width - this.width, targetX));
+            targetY = Math.max(0, Math.min(CONFIG.height - this.height, targetY));
+
+            // Move towards target
+            const dx = targetX - this.x;
+            const dy = targetY - this.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist > 3) {
+                const speed = CONFIG.aiSpeed;
+                this.vx = (dx / dist) * speed;
+                this.vy = (dy / dist) * speed;
+            } else {
+                this.vx = 0;
+                this.vy = 0;
+            }
+
+            // AI Kick: if ball is very close, kick it towards the opponent's goal (right side)
+            const kickDistance = 55;
+            const canKick = this.kickCooldown <= 0;
+
+            if (distToBall < kickDistance && canKick) {
+                this.kickCooldown = CONFIG.kickCooldown;
+                this.flashTimer = 5;
+                createCollisionParticles(playerCenterX, playerCenterY, this.color, 5);
+                // Kick towards the opponent's goal (right side for Red AI)
+                ball.vx += CONFIG.playerBounceGain * 2.5;
+                // Add some upward/downward variation based on ball position
+                const goalY = (CONFIG.height - CONFIG.goalHeight) / 2;
+                ball.vy += (goalY - ball.y) * 0.05;
+                // Ensure minimum kick speed
+                const speed = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+                if (speed < 8) {
+                    ball.vx = 10;
+                    ball.vy = (ball.y - CONFIG.height / 2) * 0.05;
+                }
+            }
         }
 
         draw() {
@@ -629,9 +840,19 @@
     }
 
     // --- Initialization ---
-    const player1 = new Player(100, CONFIG.height/2 - 20, '#e74c3c', true);
-    const player2 = new Player(CONFIG.width - 140, CONFIG.height/2 - 20, '#3498db', false);
-    const ball = new Ball();
+    let player1, player2, ball;
+
+    function initPlayers() {
+        // Red team: AI if in AI mode, human otherwise
+        const redIsAI = (gameMode === 'ai');
+        player1 = new Player(100, CONFIG.height / 2 - 20, '#e74c3c', true, redIsAI);
+        // Blue team: always human in AI mode, human in PvP
+        player2 = new Player(CONFIG.width - 140, CONFIG.height / 2 - 20, '#3498db', false, false);
+    }
+
+    // --- Initial setup for menu display ---
+    initPlayers();
+    ball = new Ball();
 
     function gameLoop() {
         ctx.clearRect(0, 0, CONFIG.width, CONFIG.height);
